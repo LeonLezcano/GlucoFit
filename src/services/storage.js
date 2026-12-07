@@ -4,6 +4,10 @@
  */
 
 import { exportToExcelCSV } from './importer.js';
+import { CloudFirstFirestoreSyncEngine } from './cloudSync.engine.js';
+
+let remoteSync = { adapter: null, uid: null, collectionName: 'glucofit_sessions' };
+const tombstones = new Set();
 
 const STORAGE_KEY_SESSIONS = 'glucofit_workout_sessions_v1';
 const STORAGE_KEY_SETTINGS = 'glucofit_user_settings_v1';
@@ -28,6 +32,32 @@ let memoryStorage = {
 };
 
 export const StorageService = {
+  configureRemote({ adapter, uid, collectionName = 'glucofit_sessions' } = {}) {
+    remoteSync = { adapter: adapter || null, uid: uid || null, collectionName };
+  },
+
+  async syncSessionsWithCloud() {
+    const localItems = this.getSessions ? this.getSessions() : memoryStorage.sessions;
+    const res = await CloudFirstFirestoreSyncEngine.syncDedicatedCollection({
+      adapter: remoteSync.adapter,
+      uid: remoteSync.uid,
+      collectionName: remoteSync.collectionName,
+      ownerField: 'ownerId',
+      localItems,
+      tombstones,
+      schemaVersion: 1
+    });
+    if (res.source === 'cloud') {
+      memoryStorage.sessions = res.items;
+      if (this.isAvailable()) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(res.items));
+        } catch {}
+      }
+    }
+    return res;
+  },
+
   /**
    * Verifica si localStorage está disponible
    * @returns {boolean}

@@ -417,6 +417,19 @@ const sessionMuscles = finalSummary.completedExercises.map(e => e.targetMuscle |
 const postSvg = renderMuscleSvg({ side: 'front', mode: 'session', activeSessionMuscles: sessionMuscles });
 assert(postSvg.includes('fill="#10b981"'), 'E2E Paso 10: Mapa Muscular ilumina en color Esmeralda las zonas que captaron glucosa');
 
+// Paso 11: Cloud-First Sync (Regla #23)
+const gfCalls = { getAll: 0, create: 0 };
+const gfRemote = new Map();
+StorageService.configureRemote({
+  adapter: {
+    async getAll() { gfCalls.getAll++; return Array.from(gfRemote.values()); },
+    async create(_col, data, id) { gfCalls.create++; gfRemote.set(id, data); }
+  },
+  uid: 'uid-glucofit-1'
+});
+const gfSync = await StorageService.syncSessionsWithCloud();
+assert(gfSync.source === 'cloud' && gfCalls.getAll >= 1, 'E2E Paso 11: Cloud-First (Regla #23) StorageService sincroniza sesiones contra adaptador remoto');
+
 console.log('\n======================================================================');
 console.log(`  RESULTADO: ${passed} pruebas superadas | ${failed} fallos`);
 console.log('======================================================================');
